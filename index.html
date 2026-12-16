@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Школьная Перестрелка Мелом 3D — ПК и Телефон</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: 'Segoe UI', Tahoma, sans-serif; color: #fff; }
+
+    #app-wrapper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      transform-origin: top left;
+    }
+
+    /* Принудительный поворот в альбомный режим ТОЛЬКО на мобильных устройствах в портретной ориентации */
+    body.is-mobile.force-landscape #app-wrapper {
+      width: 100vh;
+      height: 100vw;
+      transform: rotate(90deg) translateY(-100%);
+    }
+
+    #game-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; display: block; }
+
+    .screen {
+      position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.94);
+      padding: 12px; overflow-y: auto;
+    }
+    .hidden { display: none !important; }
+    .card {
+      background: #1e293b; border: 2px solid #38bdf8; border-radius: 14px;
+      padding: 18px 22px; width: 100%; max-width: 540px; box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      max-height: 94%; overflow-y: auto;
+    }
+    h1 { font-size: 20px; text-align: center; margin-bottom: 4px; color: #38bdf8; }
+    h2 { font-size: 15px; margin-bottom: 8px; color: #e2e8f0; }
+    p.sub { text-align: center; font-size: 12px; color: #94a3b8; margin-bottom: 10px; }
+    .device-badge {
+      display: inline-block; background: #0f172a; border: 1px solid #38bdf8; color: #38bdf8;
+      padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; margin-bottom: 8px;
+    }
+    input {
+      width: 100%; padding: 9px 12px; margin-bottom: 8px; border-radius: 8px;
+      border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 13px;
+      user-select: text; -webkit-user-select: text;
+    }
+    button {
+      width: 100%; padding: 10px; border: none; border-radius: 8px; font-size: 13px;
+      font-weight: bold; cursor: pointer; transition: 0.15s; margin-bottom: 6px;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-orange { background: #ea580c; color: #fff; }
+    .btn-gray { background: #475569; color: #fff; }
+    .error-msg { color: #f87171; font-size: 12px; text-align: center; margin-bottom: 6px; min-height: 16px; }
+
+    .lobby-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .server-list { max-height: 120px; overflow-y: auto; margin-bottom: 8px; }
+    .server-item {
+      background: #0f172a; border: 1px solid #38bdf8; border-radius: 8px;
+      padding: 8px 10px; margin-bottom: 6px; display: flex; justify-content: space-between;
+      align-items: center; cursor: pointer;
+    }
+    .server-item:hover { background: #1e3a8a; }
+    .server-info strong { display: block; font-size: 13px; color: #38bdf8; }
+    .server-info span { font-size: 11px; color: #cbd5e1; }
+
+    .role-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    .role-btn {
+      background: #0f172a; border: 2px solid #475569; border-radius: 10px;
+      padding: 8px 4px; text-align: center; cursor: pointer;
+    }
+    .role-btn.selected { border-color: #22c55e; background: #14532d; }
+    .role-btn .emoji { font-size: 22px; display: block; margin-bottom: 2px; }
+    .role-btn .r-title { font-weight: bold; font-size: 12px; display: block; }
+    .role-btn .r-desc { font-size: 10px; color: #94a3b8; }
+
+    #hud { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+    .top-bar {
+      position: absolute; top: 10px; left: 14px; right: 14px; display: flex;
+      justify-content: space-between; align-items: center; font-size: 12px; font-weight: bold;
+      text-shadow: 1px 1px 3px #000; gap: 6px; flex-wrap: wrap;
+    }
+    .hp-box { background: rgba(0,0,0,0.65); padding: 6px 10px; border-radius: 8px; border: 1px solid #38bdf8; }
+    #wave-banner {
+      position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.92); padding: 6px 16px; border-radius: 20px;
+      font-weight: bold; font-size: 13px; border: 1px solid #fff; transition: opacity 0.4s;
+      white-space: nowrap;
+    }
+    #voice-banner {
+      position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+      background: rgba(22, 163, 74, 0.9); padding: 4px 14px; border-radius: 16px;
+      font-weight: bold; font-size: 12px; border: 1px solid #fde047;
+    }
+    #pc-controls-hint {
+      position: absolute; bottom: 14px; left: 14px; background: rgba(15, 23, 42, 0.75);
+      border: 1px solid #38bdf8; padding: 8px 12px; border-radius: 10px;
+      font-size: 12px; color: #e2e8f0; line-height: 1.5;
+    }
+    #pc-ptt-indicator {
+      position: absolute; bottom: 14px; right: 14px; background: rgba(234, 179, 8, 0.85);
+      color: #0f172a; padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: bold;
+      border: 2px solid #fff;
+    }
+    #pc-ptt-indicator.recording { background: #ef4444; color: #fff; box-shadow: 0 0 15px #ef4444; }
+
+    /* Точно отцентрованный прицел с точкой посередине */
+    #crosshair {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0; margin: auto;
+      width: 24px; height: 24px; pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,0.92); box-shadow: 0 0 3px #000; }
+    #crosshair::before { top: 11px; left: 2px; width: 20px; height: 2px; }
+    #crosshair::after { top: 2px; left: 11px; width: 2px; height: 20px; }
+    #crosshair-dot {
+      position: absolute; top: 10px; left: 10px; width: 4px; height: 4px;
+      border-radius: 50%; background: #ef4444;
+    }
+
+    #damage-flash {
+      position: absolute; inset: 0; background: rgba(239, 68, 68, 0.35);
+      pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 4;
+    }
+
+    /* Сенсорное управление */
+    #joy-zone {
+      position: absolute; bottom: 20px; left: 24px; width: 116px; height: 116px;
+      border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35);
+      pointer-events: auto; touch-action: none;
+    }
+    #joy-knob {
+      position: absolute; top: 33px; left: 33px; width: 50px; height: 50px;
+      border-radius: 50%; background: rgba(56, 189, 248, 0.85); pointer-events: none;
+    }
+    .action-btns {
+      position: absolute; bottom: 20px; right: 24px; display: flex; flex-direction: row;
+      gap: 12px; pointer-events: auto; align-items: flex-end;
+    }
+    .act-btn {
+      width: 66px; height: 66px; border-radius: 50%; border: 2px solid #fff;
+      font-size: 11px; font-weight: bold; color: #fff; display: flex;
+      align-items: center; justify-content: center; text-align: center; touch-action: none;
+      margin: 0; padding: 4px;
+    }
+    #btn-shoot { background: rgba(239, 68, 68, 0.85); width: 78px; height: 78px; font-size: 14px; }
+    #btn-crouch { background: rgba(59, 130, 246, 0.85); }
+    #btn-crouch.active { background: #16a34a; border-color: #fde047; }
+    #btn-ptt { background: rgba(234, 179, 8, 0.85); color: #0f172a; }
+    #btn-ptt.recording { background: #ef4444; color: #fff; transform: scale(1.1); box-shadow: 0 0 18px #ef4444; }
+    #btn-exit {
+      pointer-events: auto; background: rgba(220, 38, 38, 0.85); padding: 6px 12px;
+      border-radius: 8px; font-size: 12px; border: none; color: #fff; width: auto; margin: 0;
+    }
+  </style>
+</head>
+<body>
+
+<div id="app-wrapper">
+  <canvas id="game-canvas"></canvas>
+  <div id="damage-flash"></div>
+
+  <!-- ЭКРАН 1: АВТОРИЗАЦИЯ SUPABASE -->
+  <div id="auth-screen" class="screen">
+    <div class="card">
+      <div style="text-align:center;"><span id="device-mode-label" class="device-badge">Определение устройства...</span></div>
+      <h1>🎯 Перестрелка Мелом 3D</h1>
+      <p class="sub">Войди или создай аккаунт для игры по сети</p>
+      <div id="auth-error" class="error-msg"></div>
+      <div class="lobby-cols">
+        <div>
+          <input type="text" id="auth-nick" placeholder="Никнейм (Артём_5В)" />
+          <input type="email" id="auth-email" placeholder="Почта (artem@school.ru)" />
+          <input type="password" id="auth-pass" placeholder="Пароль (от 6 символов)" />
+        </div>
+        <div style="display:flex; flex-direction:column; justify-content:center;">
+          <button class="btn-primary" onclick="handleLogin()">Войти в аккаунт</button>
+          <button class="btn-green" onclick="handleRegister()">Создать аккаунт</button>
+          <button class="btn-orange" onclick="startOfflineDemo()">⚡ Тренировка офлайн</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ЭКРАН 2: ЛОББИ (СОЗДАНИЕ И ПОИСК СЕРВЕРА) -->
+  <div id="lobby-screen" class="screen hidden">
+    <div class="card" style="max-width: 640px;">
+      <h1>🏫 Школьное Лобби — <span id="display-nick" style="color:#fde047;"></span></h1>
+      <div id="lobby-error" class="error-msg"></div>
+
+      <div class="lobby-cols">
+        <div>
+          <h2>1. Открыть свой сервер</h2>
+          <input type="text" id="create-server-name" placeholder="Имя сервера (7Б_Кабинет)" />
+          <button class="btn-green" onclick="openCreateRoleModal()">Открыть сервер по имени</button>
+          <button class="btn-gray" style="margin-top: 12px;" onclick="logout()">Выйти из аккаунта</button>
+        </div>
+        <div>
+          <h2>2. Найти сервер друга</h2>
+          <input type="text" id="search-server-name" placeholder="Поиск по имени..." />
+          <button class="btn-primary" onclick="searchServers()">🔍 Поиск сервера</button>
+          <div id="server-list" class="server-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ЭКРАН 3: ВЫБОР ЗА КОГО ИГРАТЬ -->
+  <div id="role-screen" class="screen hidden">
+    <div class="card" style="max-width: 620px;">
+      <h1 id="role-modal-title">Выбери, за кого играть</h1>
+      <p class="sub" id="role-server-subtitle">Ограничений по количеству учеников и учителей нет!</p>
+      <div class="role-grid">
+        <div class="role-btn selected" data-role="student" onclick="selectRole('student', this)">
+          <span class="emoji">🎒</span>
+          <span class="r-title">Ученик</span>
+          <span class="r-desc">Быстрый, мел</span>
+        </div>
+        <div class="role-btn" data-role="teacher" onclick="selectRole('teacher', this)">
+          <span class="emoji">👨‍🏫</span>
+          <span class="r-title">Учитель</span>
+          <span class="r-desc">Усиленный мел</span>
+        </div>
+        <div class="role-btn" data-role="math" onclick="selectRole('math', this)">
+          <span class="emoji">📐</span>
+          <span class="r-title">Математичка</span>
+          <span class="r-desc">Быстрая + циркули</span>
+        </div>
+        <div class="role-btn" data-role="director" onclick="selectRole('director', this)">
+          <span class="emoji">👔</span>
+          <span class="r-title">Директор</span>
+          <span class="r-desc">200 HP, мощный</span>
+        </div>
+      </div>
+      <div class="lobby-cols">
+        <button class="btn-gray" onclick="cancelRoleSelection()">Назад</button>
+        <button class="btn-green" onclick="confirmJoinGame()">🚀 В бой!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ИГРОВОЙ ИНТЕРФЕЙС -->
+  <div id="hud" class="hidden">
+    <div class="top-bar">
+      <div class="hp-box">❤️ <span id="hud-hp">100</span> | 👥 <span id="hud-players">1</span> | <span id="hud-net" style="color:#fde047;">Сеть: ...</span></div>
+      <div class="hp-box">🏆 <span id="hud-kills">0</span> | ⏱️ <span id="hud-time">00:00</span></div>
+      <button id="btn-exit" onclick="leaveGame()">Выйти</button>
+    </div>
+    <div id="wave-banner" class="hidden"></div>
+    <div id="voice-banner" class="hidden"></div>
+    <div id="crosshair"><div id="crosshair-dot"></div></div>
+
+    <!-- Интерфейс ПК-версии -->
+    <div id="pc-ui" class="hidden">
+      <div id="pc-controls-hint">
+        🖥️ <strong>Управление ПК:</strong><br>
+        <b>W A S D</b> — Ходьба | <b>C / Ctrl</b> — Присесть за парту<br>
+        <b>Клик по экрану</b> — Захват мыши | <b>ЛКМ / Пробел</b> — Бросить мел
+      </div>
+      <div id="pc-ptt-indicator">🎤 Зажми <b>[V]</b> для рации</div>
+    </div>
+
+    <!-- Интерфейс Мобильной версии -->
+    <div id="mobile-ui" class="hidden">
+      <div id="joy-zone"><div id="joy-knob"></div></div>
+      <div class="action-btns">
+        <button id="btn-ptt" class="act-btn">🎤 РАЦИЯ<br>(Зажми)</button>
+        <button id="btn-crouch" class="act-btn">ПРИСЕСТЬ<br>(Парта)</button>
+        <button id="btn-shoot" class="act-btn">МЕЛ 🔥</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://bsdpigaonartolhvkerk.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_L613rR7Ii_YCttcKBgKDKA_hBlcdVQ9';
+  const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+  const tabSessionId = 'tab_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now();
+
+  function detectDeviceType() {
+    const ua = navigator.userAgent || '';
+    const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+    const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    return isMobileUA || (isCoarsePointer && hasTouch && window.innerWidth <= 1024);
+  }
+
+  const isMobileDevice = detectDeviceType();
+
+  function applyDevicePlatformUI() {
+    const badge = document.getElementById('device-mode-label');
+    if (isMobileDevice) {
+      document.body.classList.add('is-mobile');
+      document.getElementById('mobile-ui').classList.remove('hidden');
+      document.getElementById('pc-ui').classList.add('hidden');
+      badge.textContent = '📱 Режим: Телефон (Альбомный + Сенсор)';
+      updateOrientationClass();
+    } else {
+      document.body.classList.add('is-pc');
+      document.getElementById('pc-ui').classList.remove('hidden');
+      document.getElementById('mobile-ui').classList.add('hidden');
+      badge.textContent = '🖥️ Режим: ПК (Клавиатура + Мышь)';
+    }
+  }
+
+  function updateOrientationClass() {
+    if (!isMobileDevice) return;
+    if (window.innerHeight > window.innerWidth) {
+      document.body.classList.add('force-landscape');
+    } else {
+      document.body.classList.remove('force-landscape');
+    }
+  }
+
+  applyDevicePlatformUI();
+
+  let currentUser = null;
+  let currentNick = '';
+  let pendingAction = null;
+  let targetServer = null;
+  let selectedRole = 'student';
+  let activeChannel = null;
+  let isHost = false;
+  let isOffline = false;
+
+  function tryLockLandscape() {
+    if (!isMobileDevice) return;
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('load', tryLockLandscape);
+
+  function isSimulatedLandscape() {
+    return isMobileDevice && (window.innerHeight > window.innerWidth);
+  }
+
+  function mapTouchCoords(clientX, clientY) {
+    if (!isSimulatedLandscape()) {
+      return { x: clientX, y: clientY };
+    }
+    return {
+      x: clientY,
+      y: window.innerWidth - clientX
+    };
+  }
+
+  // Точное измерение реального размера #app-wrapper, чтобы 3D-камера и прицел совпадали на 100%
+  function getWrapperSize() {
+    const wrapper = document.getElementById('app-wrapper');
+    if (wrapper && wrapper.offsetWidth > 0 && wrapper.offsetHeight > 0) {
+      return { w: wrapper.offsetWidth, h: wrapper.offsetHeight };
+    }
+    if (isSimulatedLandscape()) {
+      return { w: window.innerHeight, h: window.innerWidth };
+    }
+    return { w: window.innerWidth, h: window.innerHeight };
+  }
+
+  async function initAuth() {
+    if (!sb) return;
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        currentUser = session.user;
+        currentNick = currentUser.user_metadata?.nickname || currentUser.email.split('@')[0];
+        showLobby();
+      }
+    } catch (e) {}
+  }
+  initAuth();
+
+  async function handleRegister() {
+    if (!sb) { alert('Нет подключения к Supabase!'); return; }
+    const nick = document.getElementById('auth-nick').value.trim();
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-pass').value.trim();
+    const errEl = document.getElementById('auth-error');
+    if (!nick || !email || password.length < 6) {
+      errEl.textContent = 'Заполни ник, почту и пароль (от 6 символов)!';
+      return;
+    }
+    errEl.textContent = 'Регистрация...';
+    const { data, error } = await sb.auth.signUp({
+      email, password, options: { data: { nickname: nick } }
+    });
+    if (error) { errEl.textContent = error.message; return; }
+    currentUser = data.user;
+    currentNick = nick;
+    showLobby();
+  }
+
+  async function handleLogin() {
+    if (!sb) { alert('Нет подключения к Supabase!'); return; }
+    const email = document.getElementById('auth-email').value.trim();
+    const password = document.getElementById('auth-pass').value.trim();
+    const errEl = document.getElementById('auth-error');
+    if (!email || !password) {
+      errEl.textContent = 'Введи почту и пароль!';
+      return;
+    }
+    errEl.textContent = 'Вход...';
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { errEl.textContent = 'Неверная почта или пароль!'; return; }
+    currentUser = data.user;
+    currentNick = currentUser.user_metadata?.nickname || email.split('@')[0];
+    showLobby();
+  }
+
+  function startOfflineDemo() {
+    tryLockLandscape();
+    isOffline = true;
+    isHost = true;
+    currentUser = { id: tabSessionId };
+    currentNick = document.getElementById('auth-nick').value.trim() || 'Ученик';
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('hud-net').textContent = 'Офлайн';
+    startMultiplayer3D('offline_room');
+  }
+
+  async function logout() {
+    if (sb) await sb.auth.signOut();
+    location.reload();
+  }
+
+  function showLobby() {
+    document.getElementById('auth-screen').classList.add('hidden');
+    document.getElementById('role-screen').classList.add('hidden');
+    document.getElementById('lobby-screen').classList.remove('hidden');
+    document.getElementById('display-nick').textContent = currentNick;
+    searchServers();
+  }
+
+  function openCreateRoleModal() {
+    const srvName = document.getElementById('create-server-name').value.trim();
+    if (!srvName) {
+      document.getElementById('lobby-error').textContent = 'Введи имя сервера!';
+      return;
+    }
+    document.getElementById('lobby-error').textContent = '';
+    pendingAction = 'create';
+    targetServer = { server_name: srvName, host_nickname: currentNick };
+    document.getElementById('role-modal-title').textContent = 'Открытие: ' + srvName;
+    document.getElementById('role-server-subtitle').textContent = 'Создатель: ' + currentNick + ' — выбери любую роль';
+    document.getElementById('lobby-screen').classList.add('hidden');
+    document.getElementById('role-screen').classList.remove('hidden');
+  }
+
+  async function searchServers() {
+    const query = document.getElementById('search-server-name').value.trim();
+    const listEl = document.getElementById('server-list');
+    listEl.innerHTML = '<p style="text-align:center;color:#94a3b8;font-size:12px;">Поиск...</p>';
+
+    let req = sb.from('chalk_servers').select('*').eq('status', 'active').order('created_at', { ascending: false });
+    if (query) req = req.ilike('server_name', `%${query}%`);
+
+    const { data, error } = await req;
+    if (error) {
+      listEl.innerHTML = '<p style="color:#f87171;font-size:11px;">Ошибка БД: ' + error.message + '</p>';
+      return;
+    }
+    if (!data || data.length === 0) {
+      listEl.innerHTML = '<p style="text-align:center;color:#94a3b8;font-size:12px;">Серверов нет. Создай свой!</p>';
+      return;
+    }
+
+    listEl.innerHTML = '';
+    data.forEach(srv => {
+      const item = document.createElement('div');
+      item.className = 'server-item';
+      item.innerHTML = `
+        <div class="server-info">
+          <strong>🏫 ${escapeHtml(srv.server_name)}</strong>
+          <span>Открыл: ${escapeHtml(srv.host_nickname)}</span>
+        </div>
+        <span style="background:#16a34a; padding:5px 8px; border-radius:6px; font-size:11px; font-weight:bold;">Войти</span>
+      `;
+      item.onclick = () => openJoinRoleModal(srv);
+      listEl.appendChild(item);
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function openJoinRoleModal(srv) {
+    pendingAction = 'join';
+    targetServer = srv;
+    document.getElementById('role-modal-title').textContent = 'Сервер: ' + srv.server_name;
+    document.getElementById('role-server-subtitle').textContent = 'Открыл: ' + srv.host_nickname + ' — выбери любую роль';
+    document.getElementById('lobby-screen').classList.add('hidden');
+    document.getElementById('role-screen').classList.remove('hidden');
+  }
+
+  function selectRole(role, el) {
+    selectedRole = role;
+    document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function cancelRoleSelection() {
+    document.getElementById('role-screen').classList.add('hidden');
+    document.getElementById('lobby-screen').classList.remove('hidden');
+  }
+
+  async function confirmJoinGame() {
+    tryLockLandscape();
+    let roomId = '';
+    if (pendingAction === 'create') {
+      const { data, error } = await sb.from('chalk_servers').insert([{
+        server_name: targetServer.server_name,
+        host_id: currentUser.id,
+        host_nickname: currentNick
+      }]).select().single();
+      if (error) { alert('Ошибка создания сервера: ' + error.message); return; }
+      targetServer = data;
+      isHost = true;
+      roomId = data.id;
+    } else {
+      isHost = false;
+      roomId = targetServer.id;
+    }
+
+    document.getElementById('role-screen').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    startMultiplayer3D(roomId);
+  }
+
+  // =========================================================
+  // ГОЛОСОВОЙ ЧАТ (РАЦИЯ PUSH-TO-TALK ЧЕРЕЗ SUPABASE BROADCAST)
+  // =========================================================
+  let mediaRecorder = null;
+  let micStream = null;
+  let audioChunks = [];
+  let isRecordingVoice = false;
+
+  async function startVoiceRecord(e) {
+    if (e) e.preventDefault();
+    if (isRecordingVoice || isOffline || !activeChannel) return;
+    const btn = document.getElementById('btn-ptt');
+    const pcInd = document.getElementById('pc-ptt-indicator');
+    try {
+      if (!micStream) {
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      audioChunks = [];
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+      mediaRecorder = mimeType ? new MediaRecorder(micStream, { mimeType }) : new MediaRecorder(micStream);
+      mediaRecorder.ondataavailable = ev => {
+        if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+      };
+      mediaRecorder.onstop = () => {
+        if (audioChunks.length === 0) return;
+        const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+        if (blob.size > 450000) return;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (activeChannel) {
+            activeChannel.send({
+              type: 'broadcast',
+              event: 'voice',
+              payload: {
+                tabId: tabSessionId,
+                nick: currentNick,
+                audioData: reader.result
+              }
+            });
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorder.start();
+      isRecordingVoice = true;
+      if (btn) {
+        btn.classList.add('recording');
+        btn.innerHTML = '🔴 ГОВОРИ<br>(Запись)';
+      }
+      if (pcInd) {
+        pcInd.classList.add('recording');
+        pcInd.innerHTML = '🔴 ЭФИР ИДЁТ... Отпусти <b>[V]</b>';
+      }
+    } catch (err) {
+      alert('Разреши доступ к микрофону в браузере/настройках, чтобы говорить в рацию!');
+    }
+  }
+
+  function stopVoiceRecord(e) {
+    if (e) e.preventDefault();
+    if (!isRecordingVoice) return;
+    isRecordingVoice = false;
+    const btn = document.getElementById('btn-ptt');
+    const pcInd = document.getElementById('pc-ptt-indicator');
+    if (btn) {
+      btn.classList.remove('recording');
+      btn.innerHTML = '🎤 РАЦИЯ<br>(Зажми)';
+    }
+    if (pcInd) {
+      pcInd.classList.remove('recording');
+      pcInd.innerHTML = '🎤 Зажми <b>[V]</b> для рации';
+    }
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+    }
+  }
+
+  function playIncomingVoice(payload) {
+    const vb = document.getElementById('voice-banner');
+    vb.textContent = '🔊 Говорит: ' + payload.nick;
+    vb.classList.remove('hidden');
+    const audio = new Audio(payload.audioData);
+    audio.play().catch(() => {});
+    audio.onended = () => vb.classList.add('hidden');
+    setTimeout(() => vb.classList.add('hidden'), 6000);
+  }
+
+  // =========================================================
+  // 3D ДВИЖОК THREE.JS + МУЛЬТИПЛЕЕР SUPABASE REALTIME
+  // =========================================================
+  let scene, camera, renderer, animId, raycaster;
+  let player = { x: 0, y: 1.7, z: 9, yaw: 0, pitch: 0, hp: 100, maxHp: 100, speed: 0.14, crouch: false, kills: 0 };
+  const desks = [];
+  const projectiles = [];
+  const remotePlayers = {};
+  const bots = [];
+  let gameStartTime = Date.now();
+  let wave2Spawned = false;
+  let controlsInitialized = false;
+
+  const ROLE_STATS = {
+    student:  { hp: 100, speed: 0.15, color: 0x38bdf8, dmg: 18, team: 'students', label: 'Ученик' },
+    teacher:  { hp: 130, speed: 0.13, color: 0xf97316, dmg: 22, team: 'teachers', label: 'Учитель' },
+    math:     { hp: 110, speed: 0.21, color: 0xec4899, dmg: 20, team: 'teachers', label: 'Математичка' },
+    director: { hp: 200, speed: 0.11, color: 0xef4444, dmg: 30, team: 'teachers', label: 'Директор' }
+  };
+
+  function showWaveBanner(text) {
+    const el = document.getElementById('wave-banner');
+    el.textContent = text;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 4500);
+  }
+
+  function updateRendererSize() {
+    updateOrientationClass();
+    if (!camera || !renderer) return;
+    const sz = getWrapperSize();
+    camera.aspect = sz.w / sz.h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(sz.w, sz.h, false);
+  }
+
+  function startMultiplayer3D(roomId) {
+    const st = ROLE_STATS[selectedRole];
+    player.hp = st.hp;
+    player.maxHp = st.hp;
+    player.speed = st.speed;
+    player.x = (Math.random() - 0.5) * 6;
+    player.z = st.team === 'students' ? 9 : -9;
+    player.yaw = st.team === 'students' ? 0 : Math.PI;
+    document.getElementById('hud-hp').textContent = player.hp;
+
+    updateOrientationClass();
+    const sz = getWrapperSize();
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    camera = new THREE.PerspectiveCamera(75, sz.w / sz.h, 0.1, 100);
+    raycaster = new THREE.Raycaster();
+    renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(sz.w, sz.h, false);
+
+    // Повторная подгонка через кадр, когда браузер телефона применит поворот экрана
+    requestAnimationFrame(updateRendererSize);
+    setTimeout(updateRendererSize, 200);
+
+    window.addEventListener('resize', updateRendererSize);
+    window.addEventListener('orientationchange', () => setTimeout(updateRendererSize, 150));
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+    dirLight.position.set(10, 20, 10);
+    scene.add(dirLight);
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(24, 0.2, 28), new THREE.MeshLambertMaterial({ color: 0xd97706 }));
+    floor.position.y = -0.1;
+    scene.add(floor);
+
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(24, 6, 0.5), wallMat); backWall.position.set(0, 3, -14); scene.add(backWall);
+    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(24, 6, 0.5), wallMat); frontWall.position.set(0, 3, 14); scene.add(frontWall);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 28), wallMat); leftWall.position.set(-12, 3, 0); scene.add(leftWall);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 28), wallMat); rightWall.position.set(12, 3, 0); scene.add(rightWall);
+
+    const board = new THREE.Mesh(new THREE.BoxGeometry(10, 2.5, 0.2), new THREE.MeshLambertMaterial({ color: 0x14532d }));
+    board.position.set(0, 2.5, -13.6);
+    scene.add(board);
+
+    desks.length = 0;
+    const deskMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+    for (let row = -6; row <= 6; row += 4) {
+      for (let col = -7; col <= 7; col += 7) {
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 1.4), deskMat.clone());
+        desk.position.set(col, 0.525, row);
+        desk.userData = { hp: 90 };
+        scene.add(desk);
+        desks.push(desk);
+      }
+    }
+
+    if (isHost) {
+      spawnBot('Учитель', 0, -11, 0xf97316, 130, 'teachers');
+    }
+
+    if (!isOffline && sb) {
+      const netEl = document.getElementById('hud-net');
+      activeChannel = sb.channel('room_' + roomId, {
+        config: {
+          broadcast: { self: false },
+          presence: { key: tabSessionId }
+        }
+      });
+
+      activeChannel
+        .on('presence', { event: 'sync' }, () => {
+          const state = activeChannel.presenceState();
+          const ids = Object.keys(state);
+          document.getElementById('hud-players').textContent = ids.length;
+          for (let id in remotePlayers) {
+            if (!state[id]) {
+              scene.remove(remotePlayers[id].mesh);
+              delete remotePlayers[id];
+            }
+          }
+        })
+        .on('broadcast', { event: 'move' }, ({ payload }) => {
+          if (payload.tabId === tabSessionId) return;
+          updateRemotePlayer(payload);
+        })
+        .on('broadcast', { event: 'shoot' }, ({ payload }) => {
+          if (payload.tabId === tabSessionId) return;
+          spawnProjectile(payload.x, payload.y, payload.z, payload.vx, payload.vy, payload.vz, payload.tabId, payload.dmg, payload.isMath);
+        })
+        .on('broadcast', { event: 'voice' }, ({ payload }) => {
+          if (payload.tabId === tabSessionId) return;
+          playIncomingVoice(payload);
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED') {
+            netEl.textContent = 'Сеть: ОК';
+            netEl.style.color = '#4ade80';
+            await activeChannel.track({ nick: currentNick, role: selectedRole, tabId: tabSessionId });
+            sendPlayerState();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            netEl.textContent = 'Ошибка сети';
+            netEl.style.color = '#f87171';
+          }
+        });
+    }
+
+    setupControls();
+    gameStartTime = Date.now();
+    animate();
+  }
+
+  function sendPlayerState() {
+    if (!activeChannel) return;
+    activeChannel.send({
+      type: 'broadcast', event: 'move',
+      payload: {
+        tabId: tabSessionId,
+        nick: currentNick,
+        role: selectedRole,
+        x: player.x,
+        z: player.z,
+        yaw: player.yaw,
+        crouch: player.crouch
+      }
+    });
+  }
+
+  function createCharacterMesh(colorHex, labelText) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.55, 0.65), new THREE.MeshLambertMaterial({ color: colorHex }));
+    body.position.y = 0.775;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), new THREE.MeshLambertMaterial({ color: 0xfde047 }));
+    head.position.y = 1.85;
+    group.add(body, head);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(labelText, 128, 40);
+    const tex = new THREE.CanvasTexture(canvas);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+    sprite.position.y = 2.55;
+    sprite.scale.set(2.4, 0.6, 1);
+    group.add(sprite);
+
+    scene.add(group);
+    return group;
+  }
+
+  function updateRemotePlayer(data) {
+    if (!remotePlayers[data.tabId]) {
+      const col = ROLE_STATS[data.role]?.color || 0x38bdf8;
+      const lbl = `${data.nick} [${ROLE_STATS[data.role]?.label || ''}]`;
+      remotePlayers[data.tabId] = { mesh: createCharacterMesh(col, lbl), x: data.x, z: data.z, crouch: data.crouch };
+    }
+    const rp = remotePlayers[data.tabId];
+    rp.x = data.x;
+    rp.z = data.z;
+    rp.crouch = data.crouch;
+    rp.mesh.position.set(data.x, 0, data.z);
+    rp.mesh.rotation.y = data.yaw;
+    rp.mesh.scale.y = data.crouch ? 0.55 : 1.0;
+  }
+
+  function spawnBot(name, x, z, color, hp, team) {
+    const mesh = createCharacterMesh(color, name);
+    mesh.position.set(x, 0, z);
+    const isMath = name === 'Математичка';
+    bots.push({
+      name, mesh, hp, team, lastShot: 0,
+      speed: isMath ? 0.085 : 0.04,
+      strafeDir: Math.random() > 0.5 ? 1 : -1,
+      isMath
+    });
+  }
+
+  function spawnProjectile(x, y, z, vx, vy, vz, ownerTabId, dmg, isMath = false) {
+    const geo = isMath ? new THREE.ConeGeometry(0.15, 0.55, 4) : new THREE.SphereGeometry(0.12, 8, 8);
+    const mat = new THREE.MeshBasicMaterial({ color: isMath ? 0xec4899 : 0xffffff });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    projectiles.push({ mesh, vx, vy, vz, ownerTabId, dmg, life: 130 });
+  }
+
+  // Точный выстрел строго в центр экрана (туда, куда смотрит перекрестие прицела)
+  function shootChalk() {
+    const st = ROLE_STATS[selectedRole];
+    camera.updateMatrixWorld();
+
+    // Raycaster из точного центра камеры (0, 0)
+    raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+    const aimDir = raycaster.ray.direction.clone().normalize();
+
+    // Стартовая позиция прямо из центра камеры со сдвигом чуть вперёд и вниз (как рука с мелом)
+    const startPos = raycaster.ray.origin.clone().addScaledVector(aimDir, 0.6);
+    startPos.y -= 0.08;
+
+    // Точка на дистанции 25 метров строго под прицелом, чтобы траектория сходилась в центр перекрестия
+    const targetPoint = raycaster.ray.origin.clone().addScaledVector(aimDir, 25);
+    const exactDir = targetPoint.sub(startPos).normalize();
+
+    const speed = 0.72;
+    const vx = exactDir.x * speed;
+    const vy = exactDir.y * speed;
+    const vz = exactDir.z * speed;
+    const isMath = (selectedRole === 'math');
+
+    spawnProjectile(startPos.x, startPos.y, startPos.z, vx, vy, vz, tabSessionId, st.dmg, isMath);
+
+    if (activeChannel) {
+      activeChannel.send({
+        type: 'broadcast', event: 'shoot',
+        payload: { x: startPos.x, y: startPos.y, z: startPos.z, vx, vy, vz, tabId: tabSessionId, dmg: st.dmg, isMath }
+      });
+    }
+  }
+
+  function toggleCrouch() {
+    player.crouch = !player.crouch;
+    const btn = document.getElementById('btn-crouch');
+    if (btn) {
+      if (player.crouch) btn.classList.add('active');
+      else btn.classList.remove('active');
+    }
+  }
+
+  const keys = {};
+  let joyVec = { x: 0, y: 0 };
+
+  function setupControls() {
+    if (controlsInitialized) return;
+    controlsInitialized = true;
+
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') toggleCrouch();
+      if (e.code === 'Space') shootChalk();
+      if (e.code === 'KeyV') startVoiceRecord();
+    });
+    window.addEventListener('keyup', e => {
+      keys[e.code] = false;
+      if (e.code === 'KeyV') stopVoiceRecord();
+    });
+
+    const canvas = document.getElementById('game-canvas');
+
+    if (isMobileDevice) {
+      let lookTouchId = null;
+      let lastTouchX = 0, lastTouchY = 0;
+
+      canvas.addEventListener('touchstart', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (lookTouchId === null) {
+            lookTouchId = t.identifier;
+            const pos = mapTouchCoords(t.clientX, t.clientY);
+            lastTouchX = pos.x;
+            lastTouchY = pos.y;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            const pos = mapTouchCoords(t.clientX, t.clientY);
+            const dx = pos.x - lastTouchX;
+            const dy = pos.y - lastTouchY;
+            lastTouchX = pos.x;
+            lastTouchY = pos.y;
+            player.yaw -= dx * 0.0065;
+            player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - dy * 0.0065));
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+        }
+      }, { passive: true });
+
+      const joyZone = document.getElementById('joy-zone');
+      const joyKnob = document.getElementById('joy-knob');
+      joyZone.addEventListener('touchmove', e => {
+        e.preventDefault();
+        const t = e.targetTouches[0];
+        if (!t) return;
+        const pos = mapTouchCoords(t.clientX, t.clientY);
+        const sz = getWrapperSize();
+        const centerX = 24 + 58;
+        const centerY = sz.h - 20 - 58;
+        let dx = pos.x - centerX;
+        let dy = pos.y - centerY;
+        const dist = Math.min(38, Math.hypot(dx, dy));
+        const ang = Math.atan2(dy, dx);
+        joyKnob.style.transform = `translate(${Math.cos(ang)*dist}px, ${Math.sin(ang)*dist}px)`;
+        joyVec.x = (Math.cos(ang) * dist) / 38;
+        joyVec.y = (Math.sin(ang) * dist) / 38;
+      }, { passive: false });
+
+      joyZone.addEventListener('touchend', () => {
+        joyKnob.style.transform = 'translate(0,0)';
+        joyVec = { x: 0, y: 0 };
+      });
+
+      document.getElementById('btn-shoot').addEventListener('touchstart', e => { e.preventDefault(); shootChalk(); }, { passive: false });
+      document.getElementById('btn-crouch').addEventListener('touchstart', e => { e.preventDefault(); toggleCrouch(); }, { passive: false });
+
+      const pttBtn = document.getElementById('btn-ptt');
+      pttBtn.addEventListener('touchstart', startVoiceRecord, { passive: false });
+      pttBtn.addEventListener('touchend', stopVoiceRecord, { passive: false });
+      pttBtn.addEventListener('touchcancel', stopVoiceRecord, { passive: false });
+    } else {
+      canvas.addEventListener('mousedown', e => {
+        if (document.pointerLockElement !== canvas) {
+          canvas.requestPointerLock?.();
+        } else if (e.button === 0) {
+          shootChalk();
+        }
+      });
+
+      document.addEventListener('mousemove', e => {
+        if (document.pointerLockElement === canvas || e.buttons === 1) {
+          player.yaw -= e.movementX * 0.003;
+          player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - e.movementY * 0.003));
+        }
+      });
+    }
+  }
+
+  function flashDamage() {
+    const f = document.getElementById('damage-flash');
+    f.style.opacity = '1';
+    setTimeout(() => f.style.opacity = '0', 150);
+  }
+
+  let lastSync = 0;
+  function animate() {
+    animId = requestAnimationFrame(animate);
+
+    const elapsedSec = Math.floor((Date.now() - gameStartTime) / 1000);
+    const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const secs = String(elapsedSec % 60).padStart(2, '0');
+    document.getElementById('hud-time').textContent = `${mins}:${secs}`;
+
+    if (isHost && elapsedSec >= 60 && !wave2Spawned) {
+      wave2Spawned = true;
+      showWaveBanner('⚠️ МИНУТА ПРОШЛА! Пришли 2 учителя, математичка и 5 друзей!');
+      spawnBot('Учитель 2', -6, -12, 0xf97316, 130, 'teachers');
+      spawnBot('Учитель 3', 6, -12, 0xf97316, 130, 'teachers');
+      spawnBot('Математичка', 0, -12, 0xec4899, 120, 'teachers');
+      for (let i = 0; i < 5; i++) {
+        spawnBot('Друг ' + (i + 1), -8 + i * 4, 11, 0x38bdf8, 100, 'students');
+      }
+    }
+
+    let moveForward = joyVec.y || (keys['KeyW'] || keys['ArrowUp'] ? -1 : (keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
+    let moveRight = joyVec.x || (keys['KeyD'] || keys['ArrowRight'] ? 1 : (keys['KeyA'] || keys['ArrowLeft']) ? -1 : 0);
+
+    const curSpeed = player.crouch ? player.speed * 0.55 : player.speed;
+    const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+    const nx = player.x + (moveRight * cos + moveForward * sin) * curSpeed;
+    const nz = player.z + (moveForward * cos - moveRight * sin) * curSpeed;
+
+    if (nx > -11 && nx < 11) player.x = nx;
+    if (nz > -13 && nz < 13) player.z = nz;
+
+    const targetY = player.crouch ? 0.9 : 1.7;
+    player.y += (targetY - player.y) * 0.2;
+
+    camera.position.set(player.x, player.y, player.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+
+    if (activeChannel && Date.now() - lastSync > 45) {
+      lastSync = Date.now();
+      sendPlayerState();
+    }
+
+    bots.forEach(b => {
+      let targetX = player.x, targetZ = player.z, hasTarget = false;
+      if (b.team === 'teachers') {
+        targetX = player.x; targetZ = player.z; hasTarget = true;
+      } else {
+        const enemyBot = bots.find(eb => eb.team === 'teachers');
+        if (enemyBot) {
+          targetX = enemyBot.mesh.position.x;
+          targetZ = enemyBot.mesh.position.z;
+          hasTarget = true;
+        }
+      }
+      if (!hasTarget) return;
+
+      const dx = targetX - b.mesh.position.x;
+      const dz = targetZ - b.mesh.position.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      b.mesh.rotation.y = Math.atan2(dx, dz);
+
+      if (dist > 5.5) {
+        b.mesh.position.x += (dx / dist) * b.speed;
+        b.mesh.position.z += (dz / dist) * b.speed;
+      }
+      if (b.isMath) {
+        b.mesh.position.x += b.strafeDir * 0.07;
+        if (Math.abs(b.mesh.position.x) > 10) b.strafeDir *= -1;
+      }
+
+      if (Date.now() - b.lastShot > (b.isMath ? 1300 : 1800)) {
+        b.lastShot = Date.now();
+        spawnProjectile(
+          b.mesh.position.x, 1.5, b.mesh.position.z,
+          (dx / dist) * 0.48, 0, (dz / dist) * 0.48,
+          'bot_' + b.team, 10, b.isMath
+        );
+      }
+    });
+
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.mesh.position.x += p.vx;
+      p.mesh.position.y += p.vy;
+      p.mesh.position.z += p.vz;
+      p.life--;
+
+      let hit = false;
+
+      for (let d = desks.length - 1; d >= 0; d--) {
+        const desk = desks[d];
+        if (Math.abs(p.mesh.position.x - desk.position.x) < 1.65 &&
+            Math.abs(p.mesh.position.z - desk.position.z) < 0.75 &&
+            p.mesh.position.y < 1.1) {
+          hit = true;
+          desk.userData.hp -= p.dmg;
+          if (desk.userData.hp <= 0) {
+            scene.remove(desk);
+            desks.splice(d, 1);
+          }
+          break;
+        }
+      }
+
+      if (!hit && p.ownerTabId !== tabSessionId && p.ownerTabId !== 'bot_' + ROLE_STATS[selectedRole].team) {
+        const hitHeight = player.crouch ? 1.05 : 1.85;
+        if (Math.hypot(p.mesh.position.x - player.x, p.mesh.position.z - player.z) < 0.75 && p.mesh.position.y < hitHeight) {
+          hit = true;
+          flashDamage();
+          player.hp = Math.max(0, player.hp - p.dmg);
+          document.getElementById('hud-hp').textContent = player.hp;
+          if (player.hp <= 0) {
+            player.hp = player.maxHp;
+            player.x = (Math.random() - 0.5) * 8;
+            player.z = ROLE_STATS[selectedRole].team === 'students' ? 10 : -10;
+            document.getElementById('hud-hp').textContent = player.hp;
+          }
+        }
+      }
+
+      if (!hit && p.ownerTabId === tabSessionId) {
+        for (let rid in remotePlayers) {
+          const rp = remotePlayers[rid];
+          const rpHeight = rp.crouch ? 1.05 : 1.85;
+          if (Math.hypot(p.mesh.position.x - rp.x, p.mesh.position.z - rp.z) < 0.8 && p.mesh.position.y < rpHeight) {
+            hit = true;
+            player.kills++;
+            document.getElementById('hud-kills').textContent = player.kills;
+            break;
+          }
+        }
+      }
+
+      if (!hit) {
+        for (let bIdx = bots.length - 1; bIdx >= 0; bIdx--) {
+          const b = bots[bIdx];
+          if (p.ownerTabId === 'bot_' + b.team) continue;
+          if (Math.hypot(p.mesh.position.x - b.mesh.position.x, p.mesh.position.z - b.mesh.position.z) < 0.85 && p.mesh.position.y < 2.2) {
+            hit = true;
+            b.hp -= p.dmg;
+            if (b.hp <= 0) {
+              scene.remove(b.mesh);
+              bots.splice(bIdx, 1);
+              if (p.ownerTabId === tabSessionId) {
+                player.kills++;
+                document.getElementById('hud-kills').textContent = player.kills;
+              }
+            }
+            break;
+          }
+        }
+      }
+
+      if (hit || p.life <= 0) {
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  async function leaveGame() {
+    cancelAnimationFrame(animId);
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    if (isHost && targetServer?.id && sb) {
+      await sb.from('chalk_servers').delete().eq('id', targetServer.id);
+    }
+    if (activeChannel && sb) await sb.removeChannel(activeChannel);
+    location.reload();
+  }
+</script>
+</body>
+</html>
